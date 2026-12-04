@@ -17,7 +17,7 @@ class MonitorService : Service() {
  }
  private suspend fun monitor(){
   var backoff=0L;var baseline=prefs.getBoolean("baseline_ready",false)
-  while(isActive){
+  while(true){
    val names=prefs.getStringSet("names",emptySet())?.toSet().orEmpty()
    if(names.isEmpty())status("관심 닉네임을 등록해 주세요") else try{
     val posts=withContext(Dispatchers.IO){

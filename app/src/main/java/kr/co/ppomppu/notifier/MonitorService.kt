@@ -7,7 +7,6 @@ import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.*
 import org.jsoup.Jsoup
 import org.jsoup.HttpStatusException
-import org.jsoup.nodes.Element
 
 class MonitorService : Service() {
  private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO); private var worker:Job?=null
@@ -43,15 +42,26 @@ class MonitorService : Service() {
       val titleIndex=lines.indexOfFirst{it.contains(title)}
       val below=if(titleIndex>=0)lines.drop(titleIndex+1).firstOrNull{it.isNotBlank()} else null
       val author=(named?:below.orEmpty()).trim()
-      if(author.isBlank()||author==title||author.length>40)return@mapNotNull null
+      if(author==title||author.length>40)return@mapNotNull null
       Post(id,title,author,if(href.startsWith("http"))href else "https://m.ppomppu.co.kr"+href)
      }.distinctBy{it.id}
     }
-    if(posts.isNotEmpty()){
+    val authorSample=posts.take(4).joinToString(", "){it.author.ifBlank{"(작성자 미확인)"}}
+    if(!baseline){
      val seen=prefs.getStringSet("seen_ids",emptySet())?.toMutableSet()?:mutableSetOf()
-     if(!baseline){seen.addAll(posts.map{it.id});prefs.edit().putStringSet("seen_ids",seen.toList().takeLast(400).toSet()).putBoolean("baseline_ready",true).apply();baseline=true;status("초기 목록 저장 완료 · "+posts.size+"개 확인")}
-     else{val fresh=posts.filter{it.id !in seen&&it.author in names};posts.forEach{seen.add(it.id)};prefs.edit().putStringSet("seen_ids",seen.toList().takeLast(400).toSet()).apply();fresh.asReversed().forEach{notifyPost(it)};status("정상 확인 · 새 글 "+fresh.size+"개")}
-    }else status("모바일 페이지 접속은 됐지만 게시글/닉네임을 찾지 못했습니다")
+     seen.addAll(posts.map{it.id})
+     prefs.edit().putStringSet("seen_ids",seen.toList().takeLast(400).toSet()).putBoolean("baseline_ready",true).apply()
+     baseline=true
+     status("초기 목록 저장 · 목록 ${posts.size}개 · 작성자: ${authorSample.ifBlank{"없음"}}")
+    }else{
+     val seen=prefs.getStringSet("seen_ids",emptySet())?.toMutableSet()?:mutableSetOf()
+     val fresh=posts.filter{it.id !in seen&&it.author in names}
+     // 작성자를 읽은 게시글만 확인 완료로 저장한다. 작성자 미확인 글은 다음 주기에 다시 검사한다.
+     posts.filter{it.author.isNotBlank()}.forEach{seen.add(it.id)}
+     prefs.edit().putStringSet("seen_ids",seen.toList().takeLast(400).toSet()).apply()
+     fresh.asReversed().forEach{notifyPost(it)}
+     status("목록 ${posts.size}개 · 일치 ${fresh.size}개 · 작성자: ${authorSample.ifBlank{"없음"}}")
+    }
     backoff=0L
    }catch(e:CancellationException){throw e}
    catch(e:HttpStatusException){backoff=if(backoff==0L)60000L else (backoff*2).coerceAtMost(1800000L);status("뽐뿌 접속 응답 오류 HTTP "+e.statusCode+" · "+(backoff/60000)+"분 후 재시도")}

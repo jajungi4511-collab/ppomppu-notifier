@@ -25,7 +25,7 @@ class MainActivity:ComponentActivity(){
  var input by remember{mutableStateOf("")};var interval by remember{mutableIntStateOf(prefs.getInt("interval",5))};var pages by remember{mutableIntStateOf(prefs.getInt("pages",3).coerceIn(3,5))}
  var running by remember{mutableStateOf(prefs.getBoolean("running",false))}
  val normalized=input.trim()
- MaterialTheme{Column(Modifier.fillMaxSize().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+ MaterialTheme{Column(Modifier.fillMaxSize().padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   Text("뽐뿌 증권포럼 새 글 알림",style=MaterialTheme.typography.headlineSmall)
   Text("관심 작성자 ${names.size}/10명")
   OutlinedTextField(input,{input=it},label={Text("뽐뿌 닉네임")},singleLine=true,modifier=Modifier.fillMaxWidth())
@@ -46,15 +46,15 @@ class MainActivity:ComponentActivity(){
    prefs.edit().putBoolean("running",running).apply()
   }){Text(if(running)"모니터링 중지" else "모니터링 시작")}
   Text(if(running)"백그라운드 모니터링 실행 중" else "모니터링 중지 상태")
-  LazyColumn(modifier=Modifier.weight(1f,false),verticalArrangement=Arrangement.spacedBy(6.dp)){items(names){name->
+  Text("등록된 닉네임 (삭제 버튼으로 목록에서 제거)",style=MaterialTheme.typography.titleSmall)
+  LazyColumn(modifier=Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){items(names,key={it}){name->
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
     Text(name,Modifier.weight(1f))
     TextButton(onClick={names=names-name;prefs.edit().putStringSet("names",names.toSet()).apply()}){Text("삭제")}
    }
+   HorizontalDivider()
   }}
-  Text("게시판 최신 글부터 선택한 페이지 수만큼 확인합니다. 기본 3페이지이며, 글이 많을 때는 5페이지로 늘릴 수 있습니다.",style=MaterialTheme.typography.bodySmall)
-  Text("첫 실행은 확인한 페이지의 현재 게시글을 기준 목록으로 저장합니다. 이후 등록한 닉네임의 새 글부터 알림을 보냅니다.",style=MaterialTheme.typography.bodySmall)
-  Text("추천 설정: 알림 권한 허용, 배터리 최적화 예외 설정. 게시글 알림을 누르면 해당 글이 열립니다.",style=MaterialTheme.typography.bodySmall)
+  Text("최신 글부터 ${pages}페이지 확인 · 첫 실행은 기존 글을 기준 목록으로 저장 · 알림 권한과 배터리 최적화 예외를 확인해 주세요.",style=MaterialTheme.typography.bodySmall)
   Text("게시판: 뽐뿌 증권포럼",style=MaterialTheme.typography.labelSmall)
  }}
 }

@@ -10,8 +10,15 @@ import org.jsoup.HttpStatusException
 
 class MonitorService : Service() {
  private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO); private var worker:Job?=null
- private val prefs by lazy { getSharedPreferences("targets",MODE_PRIVATE) }; private val channel="ppomppu_monitor"
- override fun onCreate(){super.onCreate();if(Build.VERSION.SDK_INT>=26)(getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(NotificationChannel(channel,"뽐뿌 새 글 알림",NotificationManager.IMPORTANCE_HIGH))}
+ private val prefs by lazy { getSharedPreferences("targets",MODE_PRIVATE) }; private val monitorChannel="ppomppu_monitor_silent"; private val postChannel="ppomppu_post_alert"
+ override fun onCreate(){
+  super.onCreate()
+  if(Build.VERSION.SDK_INT>=26){
+   val manager=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+   manager.createNotificationChannel(NotificationChannel(monitorChannel,"모니터링 상태",NotificationManager.IMPORTANCE_LOW).apply{description="백그라운드 감시 상태 표시"})
+   manager.createNotificationChannel(NotificationChannel(postChannel,"뽐뿌 새 글 알림",NotificationManager.IMPORTANCE_HIGH).apply{description="관심 닉네임의 새 게시글 알림"})
+  }
+ }
  override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
   if(intent?.action==ACTION_STOP){prefs.edit().putBoolean("running",false).apply();worker?.cancel();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return START_NOT_STICKY}
   startForeground(1001,notification("증권포럼 확인 중"));prefs.edit().putBoolean("running",true).apply()
@@ -94,10 +101,10 @@ class MonitorService : Service() {
  }
  private fun notifyPost(p:Post){
   val pi=PendingIntent.getActivity(this,p.id.hashCode(),Intent(Intent.ACTION_VIEW,android.net.Uri.parse(p.url)),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-  val n=NotificationCompat.Builder(this,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("["+p.author+"] 새 게시글").setContentText(p.title).setStyle(NotificationCompat.BigTextStyle().bigText(p.title)).setContentIntent(pi).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).build()
+  val n=NotificationCompat.Builder(this,postChannel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("["+p.author+"] 새 게시글").setContentText(p.title).setStyle(NotificationCompat.BigTextStyle().bigText(p.title)).setContentIntent(pi).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).build()
   (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(p.id.hashCode(),n)
  }
- private fun notification(msg:String)=NotificationCompat.Builder(this,channel).setSmallIcon(android.R.drawable.ic_popup_sync).setContentTitle("뽐뿌 증권포럼 모니터링").setContentText(msg).setOngoing(true).setPriority(NotificationCompat.PRIORITY_LOW).setContentIntent(PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
+ private fun notification(msg:String)=NotificationCompat.Builder(this,monitorChannel).setSmallIcon(android.R.drawable.ic_popup_sync).setContentTitle("뽐뿌 증권포럼 모니터링").setContentText(msg).setOngoing(true).setPriority(NotificationCompat.PRIORITY_LOW).setContentIntent(PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
  private fun status(msg:String){(getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(1001,notification(msg))}
  override fun onDestroy(){worker?.cancel();scope.cancel();super.onDestroy()}
  override fun onBind(intent:Intent?):IBinder?=null

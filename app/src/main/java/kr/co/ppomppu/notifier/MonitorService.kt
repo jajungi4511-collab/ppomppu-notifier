@@ -17,6 +17,17 @@ class MonitorService : Service() {
   startForeground(1001,notification("증권포럼 확인 중"));prefs.edit().putBoolean("running",true).apply()
   if(worker?.isActive!=true)worker=scope.launch{monitor()};return START_STICKY
  }
+ private fun cleanAuthor(raw:String):String{
+  var value=raw.trim()
+  // 모바일 목록은 [일반]닉네임 / [뉴스]닉네임 형태로 말머리와 작성자를 함께 표시한다.
+  value=value.replace(Regex("^\\[[^\\]]+\\]\\s*"),"").trim()
+  return value
+ }
+ private fun isTimeOrMetaLine(line:String):Boolean{
+  val s=line.trim()
+  return s.matches(Regex(".*(?:[01]?\\d|2[0-3]):[0-5]\\d.*")) ||
+   s.matches(Regex("(?i).*(?:방금|\\d+분 전|\\d+시간 전|어제|오늘|조회\\s*\\d+|추천\\s*\\d+).*"))
+ }
  private suspend fun monitor(){
   var backoff=0L;var baseline=prefs.getBoolean("baseline_ready",false)
   while(true){
@@ -37,16 +48,16 @@ class MonitorService : Service() {
       val ancestors=generateSequence(a.parent()){it.parent()}.take(7).toList()
       val container=ancestors.firstOrNull{it.select("a[href*=bbs_view.php][href*=no=]").size<=2 && it.text().length in title.length..500}?:a.parent()
       val named=container.select(".nick,.nickname,.name,.writer,.user,[class*=nick],[class*=writer],[class*=name]")
-       .map{it.text().trim()}.firstOrNull{it.isNotBlank()&&it!=title}
+       .map{cleanAuthor(it.text())}.firstOrNull{it.isNotBlank()&&it!=title&&!isTimeOrMetaLine(it)}
       val lines=container.wholeText().lines().map{it.trim()}.filter{it.isNotBlank()}
       val titleIndex=lines.indexOfFirst{it.contains(title)}
-      val below=if(titleIndex>=0)lines.drop(titleIndex+1).firstOrNull{it.isNotBlank()} else null
-      val author=(named?:below.orEmpty()).trim()
-      if(author==title||author.length>40)return@mapNotNull null
+      val below=if(titleIndex>=0)lines.drop(titleIndex+1).firstOrNull{it.isNotBlank()&&!isTimeOrMetaLine(it)} else null
+      val author=cleanAuthor(named?:below.orEmpty())
+      if(author.isBlank()||author==title||author.length>40)return@mapNotNull null
       Post(id,title,author,if(href.startsWith("http"))href else "https://m.ppomppu.co.kr"+href)
      }.distinctBy{it.id}
     }
-    val authorSample=posts.take(4).joinToString(", "){it.author.ifBlank{"(작성자 미확인)"}}
+    val authorSample=posts.take(4).joinToString(", "){it.author}
     if(!baseline){
      val seen=prefs.getStringSet("seen_ids",emptySet())?.toMutableSet()?:mutableSetOf()
      seen.addAll(posts.map{it.id})
@@ -55,9 +66,14 @@ class MonitorService : Service() {
      status("초기 목록 저장 · 목록 ${posts.size}개 · 작성자: ${authorSample.ifBlank{"없음"}}")
     }else{
      val seen=prefs.getStringSet("seen_ids",emptySet())?.toMutableSet()?:mutableSetOf()
+     // 파서 교체 후 현재 목록에 남아 있는 관심 작성자의 글은 한 번 재검사해 놓친 알림을 보완한다.
+     val migrationDone=prefs.getBoolean("author_parser_v2",false)
+     if(!migrationDone){
+      posts.filter{it.author in names}.forEach{seen.remove(it.id)}
+      prefs.edit().putBoolean("author_parser_v2",true).apply()
+     }
      val fresh=posts.filter{it.id !in seen&&it.author in names}
-     // 작성자를 읽은 게시글만 확인 완료로 저장한다. 작성자 미확인 글은 다음 주기에 다시 검사한다.
-     posts.filter{it.author.isNotBlank()}.forEach{seen.add(it.id)}
+     posts.forEach{seen.add(it.id)}
      prefs.edit().putStringSet("seen_ids",seen.toList().takeLast(400).toSet()).apply()
      fresh.asReversed().forEach{notifyPost(it)}
      status("목록 ${posts.size}개 · 일치 ${fresh.size}개 · 작성자: ${authorSample.ifBlank{"없음"}}")

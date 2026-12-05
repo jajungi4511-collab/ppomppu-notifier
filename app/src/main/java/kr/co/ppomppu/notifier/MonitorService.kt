@@ -33,8 +33,11 @@ class MonitorService : Service() {
   while(true){
    val names=prefs.getStringSet("names",emptySet())?.toSet().orEmpty()
    if(names.isEmpty())status("관심 닉네임을 등록해 주세요") else try{
+    val pageCount=prefs.getInt("pages",3).coerceIn(3,5)
     val posts=withContext(Dispatchers.IO){
-     val doc=Jsoup.connect(BOARD)
+     (1..pageCount).flatMap{page->
+      if(page>1)delay(350)
+      val doc=Jsoup.connect("$BOARD&page=$page")
       .userAgent("Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
       .header("Accept","text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
       .header("Accept-Language","ko-KR,ko;q=0.9,en-US;q=0.8")
@@ -55,6 +58,7 @@ class MonitorService : Service() {
       val author=cleanAuthor(named?:below.orEmpty())
       if(author.isBlank()||author==title||author.length>40)return@mapNotNull null
       Post(id,title,author,if(href.startsWith("http"))href else "https://m.ppomppu.co.kr"+href)
+     }
      }.distinctBy{it.id}
     }
     val authorSample=posts.take(4).joinToString(", "){it.author}
@@ -63,7 +67,7 @@ class MonitorService : Service() {
      seen.addAll(posts.map{it.id})
      prefs.edit().putStringSet("seen_ids",seen.toList().takeLast(400).toSet()).putBoolean("baseline_ready",true).apply()
      baseline=true
-     status("초기 목록 저장 · 목록 ${posts.size}개 · 작성자: ${authorSample.ifBlank{"없음"}}")
+     status("초기 목록 저장 · ${pageCount}페이지 ${posts.size}개 · 작성자: ${authorSample.ifBlank{"없음"}}")
     }else{
      val seen=prefs.getStringSet("seen_ids",emptySet())?.toMutableSet()?:mutableSetOf()
      // 파서 교체 후 현재 목록에 남아 있는 관심 작성자의 글은 한 번 재검사해 놓친 알림을 보완한다.
@@ -76,7 +80,7 @@ class MonitorService : Service() {
      posts.forEach{seen.add(it.id)}
      prefs.edit().putStringSet("seen_ids",seen.toList().takeLast(400).toSet()).apply()
      fresh.asReversed().forEach{notifyPost(it)}
-     status("목록 ${posts.size}개 · 일치 ${fresh.size}개 · 작성자: ${authorSample.ifBlank{"없음"}}")
+     status("${pageCount}페이지 ${posts.size}개 · 새 글 ${fresh.size}개 · 작성자: ${authorSample.ifBlank{"없음"}}")
     }
     backoff=0L
    }catch(e:CancellationException){throw e}

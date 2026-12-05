@@ -35,7 +35,8 @@ class MonitorService : Service() {
    if(names.isEmpty())status("관심 닉네임을 등록해 주세요") else try{
     val pageCount=prefs.getInt("pages",3).coerceIn(3,5)
     val posts=withContext(Dispatchers.IO){
-     (1..pageCount).flatMap{page->
+     val allPosts=mutableListOf<Post>()
+     for(page in 1..pageCount){
       if(page>1)delay(350)
       val doc=Jsoup.connect("$BOARD&page=$page")
       .userAgent("Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
@@ -43,7 +44,7 @@ class MonitorService : Service() {
       .header("Accept-Language","ko-KR,ko;q=0.9,en-US;q=0.8")
       .header("Referer","https://m.ppomppu.co.kr/")
       .timeout(20000).get()
-     doc.select("a[href*=bbs_view.php][href*=no=]").mapNotNull{a->
+     val pagePosts=doc.select("a[href*=bbs_view.php][href*=no=]").mapNotNull{a->
       val href=a.absUrl("href").ifBlank{a.attr("href")}
       val id=Regex("[?&]no=(\\d+)").find(href)?.groupValues?.get(1)?:return@mapNotNull null
       val title=a.text().trim()
@@ -59,7 +60,9 @@ class MonitorService : Service() {
       if(author.isBlank()||author==title||author.length>40)return@mapNotNull null
       Post(id,title,author,if(href.startsWith("http"))href else "https://m.ppomppu.co.kr"+href)
      }
-     }.distinctBy{it.id}
+      allPosts.addAll(pagePosts)
+     }
+     allPosts.distinctBy{it.id}
     }
     val authorSample=posts.take(4).joinToString(", "){it.author}
     if(!baseline){

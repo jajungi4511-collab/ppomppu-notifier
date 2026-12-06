@@ -23,7 +23,7 @@ private fun intervalLabel(minutes:Int)=when(minutes){60->"1시간";120->"2시간
 @Composable private fun Screen(){
  val context=LocalContext.current;val prefs=remember{context.getSharedPreferences("targets",0)}
  var names by remember{mutableStateOf(prefs.getStringSet("names",emptySet())?.toList().orEmpty().sorted())}
- var input by remember{mutableStateOf("")};val intervalOptions=listOf(3,5,10,60,120,180);var dayInterval by remember{mutableIntStateOf(prefs.getInt("day_interval",prefs.getInt("interval",5)).let{if(it in intervalOptions)it else 5})};var nightInterval by remember{mutableIntStateOf(prefs.getInt("night_interval",120).let{if(it in intervalOptions)it else 120})};var pages by remember{mutableIntStateOf(prefs.getInt("pages",3).let{if(it in listOf(1,3,5))it else 3})
+ var input by remember{mutableStateOf("")};val intervalOptions=listOf(3,5,10,60,120,180);var dayInterval by remember{mutableIntStateOf(prefs.getInt("day_interval",prefs.getInt("interval",5)).let{if(it in intervalOptions)it else 5})};var nightInterval by remember{mutableIntStateOf(prefs.getInt("night_interval",120).let{if(it in intervalOptions)it else 120})};var pages by remember{mutableIntStateOf(prefs.getInt("pages",3).let{if(it in listOf(1,3,5))it else 3})}
  var running by remember{mutableStateOf(prefs.getBoolean("running",false))}
  val normalized=input.trim()
  MaterialTheme{Column(Modifier.fillMaxSize().padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){

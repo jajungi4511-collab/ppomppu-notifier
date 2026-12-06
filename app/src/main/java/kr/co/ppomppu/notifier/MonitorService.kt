@@ -40,7 +40,7 @@ class MonitorService : Service() {
   while(true){
    val names=prefs.getStringSet("names",emptySet())?.toSet().orEmpty()
    if(names.isEmpty())status("관심 닉네임을 등록해 주세요") else try{
-    val pageCount=prefs.getInt("pages",3).coerceIn(3,5)
+    val pageCount=prefs.getInt("pages",3).let{if(it in listOf(1,3,5))it else 3}
     val posts=withContext(Dispatchers.IO){
      val allPosts=mutableListOf<Post>()
      for(page in 1..pageCount){
@@ -96,7 +96,18 @@ class MonitorService : Service() {
    }catch(e:CancellationException){throw e}
    catch(e:HttpStatusException){backoff=if(backoff==0L)60000L else (backoff*2).coerceAtMost(1800000L);status("뽐뿌 접속 응답 오류 HTTP "+e.statusCode+" · "+(backoff/60000)+"분 후 재시도")}
    catch(e:Exception){backoff=if(backoff==0L)60000L else (backoff*2).coerceAtMost(1800000L);status("읽기 오류 "+(e.message?:e.javaClass.simpleName).take(45)+" · "+(backoff/60000)+"분 후 재시도")}
-   delay(if(backoff>0)backoff else prefs.getInt("interval",5).coerceIn(3,30)*60000L)
+   if(backoff>0)delay(backoff) else {
+    val now=java.util.Calendar.getInstance()
+    val hour=now.get(java.util.Calendar.HOUR_OF_DAY)
+    val night=hour<6
+    val selected=prefs.getInt(if(night)"night_interval" else "day_interval",if(night)120 else 5)
+    val interval=selected.coerceIn(3,180)*60000L
+    val boundary=now.clone() as java.util.Calendar
+    if(night){boundary.set(java.util.Calendar.HOUR_OF_DAY,6);boundary.set(java.util.Calendar.MINUTE,0);boundary.set(java.util.Calendar.SECOND,0);boundary.set(java.util.Calendar.MILLISECOND,0)}
+    else {boundary.add(java.util.Calendar.DAY_OF_YEAR,1);boundary.set(java.util.Calendar.HOUR_OF_DAY,0);boundary.set(java.util.Calendar.MINUTE,0);boundary.set(java.util.Calendar.SECOND,0);boundary.set(java.util.Calendar.MILLISECOND,0)}
+    val untilBoundary=(boundary.timeInMillis-now.timeInMillis).coerceAtLeast(1000L)
+    delay(minOf(interval,untilBoundary))
+   }
   }
  }
  private fun notifyPost(p:Post){
